@@ -1,0 +1,33 @@
+services:
+  backend1:
+    build:
+      context: .
+      args:
+        TARGET: ./backend
+    command: ["-port", "9001"]
+
+  backend2:
+    build:
+      context: .
+      args:
+        TARGET: ./backend
+    command: ["-port", "9002"]
+
+  backend3:
+    build:
+      context: .
+      args:
+        TARGET: ./backend
+    command: ["-port", "9003"]
+
+  loadbalancer:
+    build: .
+    command:
+      - "-port=8090"
+      - "-backends=http://backend1:9001,http://backend2:9002,http://backend3:9003"
+    ports:
+      - "8090:8090"
+    depends_on:
+      - backend1
+      - backend2
+      - backend3
