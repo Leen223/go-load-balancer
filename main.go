@@ -1,6 +1,7 @@
 package main
 
 import (
+"encoding/json"
 "flag"
 "log"
 "net"
@@ -14,8 +15,9 @@ import (
 )
 
 type Backend struct {
-URL   *url.URL
-Proxy *httputil.ReverseProxy
+URL      *url.URL
+Proxy    *httputil.ReverseProxy
+requests atomic.Uint64
 
 mu    sync.RWMutex
 alive bool
@@ -40,10 +42,9 @@ counter  uint64
 
 func (p *Pool) Next() *Backend {
 n := uint64(len(p.backends))
-start := atomic.AddUint64(&p.counter, 1)
 for i := uint64(0); i < n; i++ {
-b := p.backends[(start+i)%n]
-if b.IsAlive() {
+idx := atomic.AddUint64(&p.counter, 1) % n
+if b := p.backends[idx]; b.IsAlive() {
 return b
 }
 }
@@ -74,8 +75,28 @@ if b == nil {
 http.Error(w, "no backend available", http.StatusServiceUnavailable)
 return
 }
+b.requests.Add(1)
 log.Printf("%s %s -> %s", r.Method, r.URL.Path, b.URL)
 b.Proxy.ServeHTTP(w, r)
+}
+
+// MetricsHandler returns the state and request count of every backend as JSON.
+func (p *Pool) MetricsHandler(w http.ResponseWriter, r *http.Request) {
+type backendStats struct {
+URL      string `json:"url"`
+Alive    bool   `json:"alive"`
+Requests uint64 `json:"requests"`
+}
+stats := make([]backendStats, 0, len(p.backends))
+for _, b := range p.backends {
+stats = append(stats, backendStats{
+URL:      b.URL.String(),
+Alive:    b.IsAlive(),
+Requests: b.requests.Load(),
+})
+}
+w.Header().Set("Content-Type", "application/json")
+json.NewEncoder(w).Encode(stats)
 }
 
 func newBackend(raw string) *Backend {
@@ -95,7 +116,7 @@ return b
 }
 
 func main() {
-port := flag.String("port", "8080", "port for the load balancer")
+port := flag.String("port", "8090", "port for the load balancer")
 list := flag.String("backends", "http://localhost:9001,http://localhost:9002,http://localhost:9003", "comma-separated backend URLs")
 interval := flag.Duration("interval", 5*time.Second, "health check interval")
 flag.Parse()
@@ -107,6 +128,10 @@ pool.backends = append(pool.backends, newBackend(strings.TrimSpace(raw)))
 
 go pool.HealthCheck(*interval)
 
+mux := http.NewServeMux()
+mux.HandleFunc("/metrics", pool.MetricsHandler)
+mux.Handle("/", pool)
+
 log.Printf("load balancer listening on :%s with %d backends", *port, len(pool.backends))
-log.Fatal(http.ListenAndServe(":"+*port, pool))
+log.Fatal(http.ListenAndServe(":"+*port, mux))
 }
