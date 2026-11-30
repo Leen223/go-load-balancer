@@ -1,5 +1,5 @@
 ﻿# Go Load Balancer
-
+![Dashboard](dashboard.png)
 A simple round-robin HTTP load balancer written in Go, with TCP health checks and Docker support.
 
 ## Features
@@ -9,6 +9,8 @@ A simple round-robin HTTP load balancer written in Go, with TCP health checks an
 - Dead backends are skipped and rejoin automatically when they recover
 - Concurrency-safe (atomic counter + RWMutex)
 - Runs locally or with Docker Compose
+- Live web dashboard at `/dashboard`
+- JSON metrics at `/metrics`
 
 ## Project structure
 
