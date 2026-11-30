@@ -130,6 +130,7 @@ go pool.HealthCheck(*interval)
 
 mux := http.NewServeMux()
 mux.HandleFunc("/metrics", pool.MetricsHandler)
+mux.HandleFunc("/dashboard", dashboardHandler)
 mux.Handle("/", pool)
 
 log.Printf("load balancer listening on :%s with %d backends", *port, len(pool.backends))
